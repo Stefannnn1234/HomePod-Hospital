@@ -131,6 +131,14 @@ final class LogParserTests: XCTestCase {
         XCTAssertEqual(diagnose(["ERROR: Device failed to enter restore mode.", "Please make sure that usbmuxd is running."]), "hw.soc")
         XCTAssertEqual(diagnose(["failure when attempting to flash the nitrogen firmware"]), "transient.nitrogen")
         XCTAssertNil(diagnose(["Waiting for NAND (28)"]), "the normal NAND step is not a failure")
+        // idevicerestore's own status names (restore.c, restore_handle_status_msg)
+        XCTAssertEqual(diagnose(["Status: Failed to mount filesystems."]), "hw.nand")
+        XCTAssertEqual(diagnose(["Status: Failed to load SEP Firmware."]), "hw.sep")
+        XCTAssertEqual(diagnose(["Status: Failed to recover FDR data."]), "restore.fdr")
+        XCTAssertEqual(diagnose(["Unhandled status message (9)"]), "restore.unhandledStatus")
+        // a checkpoint name in the log is not a failure
+        XCTAssertNil(diagnose(["Completed checkpoint id: 0x609 (load_sep_os)"]))
+        XCTAssertEqual(diagnose(["kIOReturnUnformattedMedia"]), "nand.unformatted")
         XCTAssertNil(diagnose(["ReverseProxy[Conn]: (status=1) Ready", "No data to read (timeout)"]))
     }
 

@@ -26,6 +26,7 @@ struct NicotineView: View {
                     loadersCard
                     if state.stage == .failed, let error = state.error { errorCard(error) }
                     podCard
+                    bridgeCard
                     if !state.log.isEmpty { logCard }
                 }
                 .padding(.horizontal, 24)
@@ -33,7 +34,14 @@ struct NicotineView: View {
             }
         }
         // A pod booted earlier (or from Terminal) is found when the page opens.
-        .task { model.refreshNicotinePod() }
+        .task {
+            model.refreshNicotinePod(); model.refreshNetworkBridge()
+            // While sharing is on, keep the pod's bench-test line current.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if model.nicotine.bridgeOn { model.refreshNetworkBridge() }
+            }
+        }
     }
 
     // MARK: first-run guide
@@ -354,6 +362,52 @@ struct NicotineView: View {
             Toggle("Restore saved settings automatically after boot", isOn: $model.nicotineAutoRestore)
                 .font(.callout)
                 .disabled(!hasSettingsScript)
+        }
+    }
+
+    // MARK: network for the pod (a pod on the test payload pushes its own report)
+
+    private var bridgeCard: some View {
+        Card(tint: state.bridgeOn ? .green : nil) {
+            Label("Network for the HomePod", systemImage: "network").font(.headline)
+            Text(state.bridgeOn ? "On. This Mac is sharing its network with the HomePod on the USB cable."
+                                : "Off. A HomePod on the USB cable can reach this Mac and nothing else.")
+                .font(.callout.weight(.medium))
+            if let test = state.podSelfTest {
+                Text(test.line)
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle("Repair portal only: the HomePod can reach the portal and nothing else", isOn: $model.nicotine.bridgePortalOnly)
+                .font(.callout)
+                .disabled(state.bridgeOn || state.bridgeBusy != nil)
+            HStack {
+                Button { model.setNetworkBridge(!state.bridgeOn) } label: {
+                    Label(state.bridgeOn ? "Stop sharing" : "Share network with the HomePod",
+                          systemImage: state.bridgeOn ? "stop.circle" : "play.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(state.bridgeBusy != nil || !model.hasNetworkBridgeScript)
+                Button("Check again") { model.refreshNetworkBridge() }
+                    .controlSize(.small)
+                    .disabled(state.bridgeBusy != nil)
+            }
+            if let busy = state.bridgeBusy {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(busy).font(.callout)
+                }
+            } else if let message = state.bridgeMessage {
+                Label(message, systemImage: state.bridgeFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(state.bridgeFailed ? Color.orange : Color.green)
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            if state.bridgePortalOnly, let problem = state.bridgePortalProblem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Color.orange)
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            Text("A HomePod booted with the test payload files its own bench-test report in the repair portal once it has a network. macOS asks for an administrator password, because sharing loads a firewall rule; it is undone by Stop sharing or by restarting this Mac. The portal's address and upload token come from ~/.config/homepod-hospital/portal.env.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 

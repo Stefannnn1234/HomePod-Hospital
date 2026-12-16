@@ -55,6 +55,10 @@ final class TicketVaultTests: XCTestCase {
         // Query and percent-encoding survive the rewrite.
         XCTAssertEqual(TicketVault.secureURL(URL(string: "http://updates-http.cdn-apple.com/a%20b.zip?x=1")!).absoluteString,
                        "https://updates.cdn-apple.com/a%20b.zip?x=1")
+        // The range reader every manifest and donor fetch goes through applies
+        // it, so building 13.4.8 no longer trips App Transport Security.
+        XCTAssertEqual(HTTPRangeSource(url: URL(string: "http://updates-http.cdn-apple.com/x.zip")!).url.absoluteString,
+                       "https://updates.cdn-apple.com/x.zip")
     }
 
     func testNamesAndArguments() {

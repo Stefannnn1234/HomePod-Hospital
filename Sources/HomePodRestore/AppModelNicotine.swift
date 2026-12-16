@@ -58,6 +58,22 @@ struct NicotineUIState {
     var startupMessage: String?
     var startupFailed = false
 
+    /// Sharing this Mac's network with the pod (AppModelBridge.swift), so a pod on the
+    /// test payload can push its own bench-test report to the repair portal.
+    var bridgeOn = false
+    /// On: the pod can reach the repair portal and nothing else.
+    var bridgePortalOnly = true
+    /// "Starting…" while the administrator prompt or the script is up.
+    var bridgeBusy: String?
+    var bridgeMessage: String?
+    var bridgeFailed = false
+    /// What is wrong with ~/.config/homepod-hospital/portal.env for a pod that should push to
+    /// the portal; nil when it is fine.
+    var bridgePortalProblem: String?
+    /// What the pod says about its bench test and about filing the report. nil for a
+    /// payload without the self-test, or when no pod answers.
+    var podSelfTest: PodSelfTestStatus?
+
     /// "Checking and installing the payload…" while an import runs.
     var importBusy = false
     var importMessage: String?

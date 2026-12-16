@@ -68,7 +68,10 @@ public final class FileDownloader: NSObject, @unchecked Sendable, URLSessionData
         handle = try FileHandle(forWritingTo: partURL)
         handle?.seekToEndOfFile()
 
-        var req = URLRequest(url: url)
+        // ipsw.me lists the 13.4.8 OTA (and ~200 other assets) on Apple's
+        // plain-HTTP CDN host, which App Transport Security refuses with "requires
+        // the use of a secure connection". Same file, HTTPS host: TicketVault.secureURL.
+        var req = URLRequest(url: TicketVault.secureURL(url))
         if existing > 0 { req.setValue("bytes=\(existing)-", forHTTPHeaderField: "Range") }
 
         let file: URL = try await withTaskCancellationHandler {

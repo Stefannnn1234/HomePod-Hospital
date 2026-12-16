@@ -47,7 +47,10 @@ public struct LocalFileSource: ByteSource {
 public struct HTTPRangeSource: ByteSource {
     public let url: URL
     public let session: URLSession
-    public init(url: URL, session: URLSession = .shared) { self.url = url; self.session = session }
+    /// `url` goes through `TicketVault.secureURL` first: ipsw.me lists some of
+    /// Apple's assets (the 13.4.8 OTA among them) on a plain-HTTP host that App
+    /// Transport Security refuses, and the same file is on the HTTPS twin.
+    public init(url: URL, session: URLSession = .shared) { self.url = TicketVault.secureURL(url); self.session = session }
 
     public func size() async throws -> UInt64 {
         var req = URLRequest(url: url)

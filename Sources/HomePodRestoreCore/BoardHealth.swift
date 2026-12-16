@@ -202,16 +202,27 @@ public struct BoardHealthRecord: Codable, Sendable {
 
         // SEP detection: failure at load_sep_os / SEP firmware
         let lines = snapshot.recentLines.joined(separator: "\n")
-        if lines.contains("Failed to load SEP Firmware") ||
-           lines.contains("load_sep_os") ||
-           lines.contains("SEP ROM boot panic") {
+        let restored = snapshot.outcome == .succeeded && snapshot.kind == .restore
+        // "load_sep_os" is a restore checkpoint: every restore logs it when it starts and
+        // again when it completes. Only a restore that died inside it points at the SEP
+        // (on a dead SEP the kernel panics there and the HomePod drops off USB).
+        let sepStepCompleted = snapshot.recentLines.contains {
+            $0.contains("load_sep_os") && $0.localizedCaseInsensitiveContains("completed")
+        }
+        let diedInSEPStep = lines.contains("load_sep_os") && !sepStepCompleted
+        if restored {
+            // A finished full restore loaded the SEP. That outranks the step name
+            // "load_sep_os" turning up in the log, and it clears a verdict left by an
+            // earlier failed attempt (the diagnosis used to stick).
+            sep = .working
+            detectionNotes.removeAll { $0 == "SEP firmware load failed" }
+        } else if lines.contains("Failed to load SEP Firmware") ||
+                  lines.contains("SEP ROM boot panic") ||
+                  diedInSEPStep {
             sep = .dead
             if !detectionNotes.contains("SEP firmware load failed") {
                 detectionNotes.append("SEP firmware load failed")
             }
-        } else if snapshot.outcome == .succeeded && snapshot.kind == .restore {
-            // A successful full restore means SEP is working.
-            sep = .working
         }
 
         // NAND detection
@@ -225,12 +236,21 @@ public struct BoardHealthRecord: Codable, Sendable {
             let isSevere = lines.contains("NAND_UNC") ||
                            lines.contains("GEB detected failure") ||
                            hasNANDIssue
-            nand = isSevere ? .failed : .degraded
+            let hardEvidence = lines.contains("NAND_UNC") || lines.contains("GEB detected failure")
+            if restored && !hardEvidence {
+                // "Unformatted media", "lbaFormatted: NO" and the waits the error catalog
+                // files under storage are what a blank flash says before the restore formats
+                // it. The restore finished, so the flash took a whole system: healthy.
+                // Uncorrectable-read and GEB messages still count, restore or not.
+                nand = .healthy
+            } else {
+                nand = isSevere ? .failed : .degraded
+            }
 
             if lines.contains("NAND_UNC") && !detectionNotes.contains("Uncorrectable NAND errors") {
                 detectionNotes.append("Uncorrectable NAND errors")
             }
-            if lines.contains("lbaFormatted: NO") && !detectionNotes.contains("NAND not formatted") {
+            if lines.contains("lbaFormatted: NO") && !restored && !detectionNotes.contains("NAND not formatted") {
                 detectionNotes.append("NAND not formatted")
             }
             if lines.contains("[255,255]") && !detectionNotes.contains("SysCfg location missing") {

@@ -29,6 +29,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 FW=""; ROOTFS=""; ADT=""; DTIM4P=""; OUT=""; WIFISRC=""; AUDIO=""
 BOOTARGS="${BOOTARGS:-earlycon console=ttySAC0,115200 loglevel=8 pd_ignore_unused clk_ignore_unused rdinit=/init isolcpus=1 irqaffinity=0}"
+# EXTRA_BOOTARGS adds to the default instead of replacing it (nicotine/test-payload.sh: homepod.selftest).
+BOOTARGS="$BOOTARGS${EXTRA_BOOTARGS:+ $EXTRA_BOOTARGS}"
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--firmware) FW="$2"; shift 2 ;;              # a ready lib/firmware/brcm dir
@@ -98,6 +100,40 @@ else
 	echo "[!] No surround filters: surround and height channels will be played unfiltered."
 fi
 [ "$ATMOS" = yes ] && echo "[+] Dolby Atmos decoding is in this payload" || echo "[!] No Atmos decoder: this payload will not offer Dolby Atmos."
+
+# Files this repository adds on top of the skeleton (nicotine/overlay/: the bench self-test).
+if [ -d "$HERE/overlay" ]; then
+	echo "[*] Adding nicotine/overlay"
+	cp -R "$HERE/overlay/." "$WORK/rootfs/"
+	rm -f "$WORK/rootfs/README.md"
+	find "$WORK/rootfs/usr/sbin" "$WORK/rootfs/www" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
+	chmod 0755 "$WORK/rootfs/usr/sbin/homepod-selftest" "$WORK/rootfs/www/cgi-bin/selftest.cgi" 2>/dev/null
+	# The skeleton's init predates the self-test: start it at the end of boot when the kernel
+	# command line asks for it (homepod.selftest in BOOTARGS, see nicotine/test-payload.sh).
+	if ! grep -q homepod-selftest "$WORK/rootfs/init"; then
+		python3 -I - "$WORK/rootfs/init" <<'PY' || echo "[!] could not hook the self-test into init: it will not start by itself at boot"
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+anchor = "# ---- UART shell ----\n"
+hook = ("# Bench self-test (nicotine/overlay): runs once, by itself, on a test boot.\n"
+        "if cmdline_has homepod.selftest && [ -x /usr/sbin/homepod-selftest ]; then\n"
+        "    ( setsid /usr/sbin/homepod-selftest boot >/var/log/homepod-selftest.log 2>&1 </dev/null & )\n"
+        "    log \"self-test: running (homepod-selftest status, or /cgi-bin/selftest.cgi?action=result)\"\n"
+        "fi\n\n")
+if s.count(anchor) != 1:
+    sys.exit(1)
+open(p, "w", encoding="utf-8").write(s.replace(anchor, hook + anchor))
+PY
+	fi
+fi
+
+# Private files that must never be in the repository (nicotine/test-payload.sh puts the repair
+# portal's address and upload token here, in etc/homepod-selftest.conf).
+if [ -n "${NICOTINE_EXTRA_OVERLAY:-}" ] && [ -d "$NICOTINE_EXTRA_OVERLAY" ]; then
+	echo "[*] Adding private files from $NICOTINE_EXTRA_OVERLAY"
+	cp -R "$NICOTINE_EXTRA_OVERLAY/." "$WORK/rootfs/"
+fi
 
 echo "[*] Building the initramfs"
 # /dev/null and /dev/console ship as pre-built cpio entries (prebuilt/devnodes.cpio:

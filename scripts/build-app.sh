@@ -44,6 +44,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_PATH/HomePodRestore" "$APP/Contents/MacOS/HomePodRestore"
 cp "$ROOT/scripts/setup-tools.sh" "$APP/Contents/Resources/setup-tools.sh"
 cp "$ROOT/scripts/build-ssh-ramdisk.sh" "$APP/Contents/Resources/build-ssh-ramdisk.sh"
+# the Nicotine tab's "Network for the HomePod" (AppModelBridge.swift)
+[ -f "$ROOT/scripts/setup-network.sh" ] && cp "$ROOT/scripts/setup-network.sh" "$APP/Contents/Resources/setup-network.sh"
 # Generic A8 IM4M from the Nicotine kit: the in-app boot-loader builder signs with it.
 cp "$ROOT/nicotine/prebuilt/0x7000.im4m" "$APP/Contents/Resources/nicotine-0x7000.im4m"
 # Generic A8 (CPID 0x7000) APTicket for checkm8 boot of the SSH ramdisk.
